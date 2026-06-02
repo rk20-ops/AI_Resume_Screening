@@ -3,7 +3,6 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import re
-import matplotlib.pyplot as plt
 
 from PyPDF2 import PdfReader
 from sentence_transformers import SentenceTransformer
@@ -480,11 +479,20 @@ uploaded_resumes = st.sidebar.file_uploader(
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("### Menu")
+menu_options = ["Dashboard", "Resume Ranking", "Candidate Report"]
+
+if "page" not in st.session_state:
+    st.session_state.page = "Dashboard"
+
+default_index = menu_options.index(st.session_state.page)
+
 page = st.sidebar.radio(
     "Navigation",
-    ["Dashboard", "Resume Ranking", "Candidate Report", "Methodology"],
-    index=0
+    menu_options,
+    index=default_index
 )
+
+st.session_state.page = page
 
 
 # Train model using uploaded dataset if available.
@@ -532,9 +540,9 @@ def evaluate_resume(uploaded_resume):
         category_alignment = 1 if any(word in category_text for word in job_title_text.split()) else 0
 
         final_score = (
-            0.35 * semantic_scores[i] +
+            0.40 * semantic_scores[i] +
             0.30 * skill_score +
-            0.15 * (category_confidence / 100) +
+            0.10 * (category_confidence / 100) +
             0.10 * title_score +
             0.05 * exp_score +
             0.05 * category_alignment
@@ -599,8 +607,6 @@ if uploaded_resumes:
             "Candidate Name",
             "Email",
             "Phone",
-            "Predicted Category",
-            "Category Confidence",
             "Recommended Job",
             "Match Percentage",
             "Evaluation",
@@ -611,23 +617,47 @@ if uploaded_resumes:
     if page == "Dashboard":
         st.subheader("Dashboard")
 
-        c1, c2, c3, c4 = st.columns(4)
+        best_candidate = summary_df.iloc[0]
+
+        c1, c2, c3 = st.columns(3)
         c1.metric("Uploaded Resumes", len(summary_df))
-        c2.metric("Highly Suitable", len(summary_df[summary_df["Evaluation"] == "Highly Suitable"]))
-        c3.metric("Suitable", len(summary_df[summary_df["Evaluation"] == "Suitable"]))
-        c4.metric("Highest Score", str(summary_df["Match Percentage"].max()) + "%")
+        c2.metric("Best Candidate Score", str(best_candidate["Match Percentage"]) + "%")
+        c3.metric("Top Recommended Role", best_candidate["Recommended Job"])
 
-        st.markdown("### Top Recommended Candidates")
-        st.dataframe(display_summary.head(5), use_container_width=True)
+        st.success("Resume analysis completed successfully.")
 
-        st.markdown("### Match Score by Resume")
-        fig, ax = plt.subplots(figsize=(10, 5))
-        ax.barh(summary_df["Filename"], summary_df["Match Percentage"])
-        ax.set_xlabel("Match Percentage")
-        ax.set_ylabel("Resume")
-        ax.set_title("Best Job Match Score")
-        ax.invert_yaxis()
-        st.pyplot(fig)
+        st.markdown("### System Overview")
+
+        overview_col1, overview_col2, overview_col3 = st.columns(3)
+
+        with overview_col1:
+            st.info("📄 **Resume Parsing**\n\nExtracts text, name, email, phone number, and resume content from uploaded PDF files.")
+
+        with overview_col2:
+            st.info("🤖 **AI Matching**\n\nUses SBERT transformer embeddings and an MLP classifier to understand resume meaning.")
+
+        with overview_col3:
+            st.info("🎯 **Job Recommendation**\n\nCalculates match score and recommends the most suitable job role for each candidate.")
+
+        st.markdown("### Best Candidate Summary")
+
+        summary_col1, summary_col2 = st.columns(2)
+
+        with summary_col1:
+            st.write("**Candidate Name:**", best_candidate["Candidate Name"])
+            st.write("**Recommended Job:**", best_candidate["Recommended Job"])
+            st.write("**Evaluation:**", best_candidate["Evaluation"])
+
+        with summary_col2:
+            st.write("**Match Score:**", str(best_candidate["Match Percentage"]) + "%")
+            st.write("**Email:**", best_candidate["Email"])
+            st.write("**Phone:**", best_candidate["Phone"])
+
+        st.info("Want to view all ranked candidates?")
+
+        if st.button("📊 Open Full Resume Ranking"):
+            st.session_state.page = "Resume Ranking"
+            st.rerun()
 
     elif page == "Resume Ranking":
         st.subheader("Overall Resume Ranking")
@@ -675,10 +705,7 @@ if uploaded_resumes:
         detailed_display = result_df[
             [
                 "Recommended Job",
-                "Semantic Score",
                 "Skill Match",
-                "Title Match",
-                "Experience Bonus",
                 "Match Percentage",
                 "Evaluation",
                 "Matched Skills"
@@ -689,35 +716,6 @@ if uploaded_resumes:
         with st.expander("View Extracted Resume Text"):
             st.text_area("Resume Text", best_job["Resume Text"][:5000], height=240)
 
-    elif page == "Methodology":
-        st.subheader("Methodology")
-
-        st.write("""
-        The system follows these steps:
-
-        1. Load the resume dataset.
-        2. Train a resume category prediction model using SBERT embeddings and MLP classifier.
-        3. Upload one or more candidate resumes.
-        4. Extract text from PDF resumes.
-        5. Predict the resume category.
-        6. Compare the resume with job descriptions using semantic similarity.
-        7. Match skills with each job requirement.
-        8. Calculate final match percentage.
-        9. Recommend the most suitable job role.
-        10. Generate strengths, weaknesses, and HR-style recommendation.
-        """)
-
-        st.subheader("Final Score Formula")
-        st.write("""
-        Final score is calculated using:
-
-        - 35% semantic similarity
-        - 30% skill matching
-        - 15% category prediction confidence
-        - 10% job title relevance
-        - 5% experience and education indicators
-        - 5% category-job alignment
-        """)
 
 else:
     if page == "Dashboard":
@@ -730,20 +728,6 @@ else:
 
         st.info("Upload one or more resume PDF files from the sidebar to start screening.")
 
-        st.markdown("### What this system will show")
-        st.write("""
-        - Predicted resume category
-        - Recommended job role
-        - Match percentage and suitability level
-        - Candidate strengths and weaknesses
-        """)
 
-    elif page == "Methodology":
-        st.subheader("Methodology")
-        st.write("""
-        This system trains a category prediction model using your resume dataset.
-        It then analyzes uploaded PDF resumes and recommends the best matching job role
-        using deep learning embeddings, skill matching, and recruiter-style evaluation.
-        """)
     else:
         st.info("Upload resumes from the sidebar to view this page.")
