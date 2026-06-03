@@ -1,4 +1,3 @@
-
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -614,6 +613,9 @@ if uploaded_resumes:
         ]
     ]
 
+    # Determine if single or multiple resumes uploaded
+    single_resume = len(uploaded_resumes) == 1
+
     if page == "Dashboard":
         st.subheader("Dashboard")
 
@@ -627,37 +629,36 @@ if uploaded_resumes:
         st.success("Resume analysis completed successfully.")
 
         st.markdown("### System Overview")
-
         overview_col1, overview_col2, overview_col3 = st.columns(3)
-
         with overview_col1:
             st.info("📄 **Resume Parsing**\n\nExtracts text, name, email, phone number, and resume content from uploaded PDF files.")
-
         with overview_col2:
             st.info("🤖 **AI Matching**\n\nUses SBERT transformer embeddings and an MLP classifier to understand resume meaning.")
-
         with overview_col3:
             st.info("🎯 **Job Recommendation**\n\nCalculates match score and recommends the most suitable job role for each candidate.")
 
-        st.markdown("### Best Candidate Summary")
+        # ── SINGLE RESUME: show ranking table directly on Dashboard ──────────
+        if single_resume:
+            st.markdown("### Resume Screening Result")
+            st.dataframe(display_summary, use_container_width=True)
 
-        summary_col1, summary_col2 = st.columns(2)
+        # ── MULTIPLE RESUMES: show "Best Candidate" summary + ranking button ──
+        else:
+            st.markdown("### Best Candidate")
+            summary_col1, summary_col2 = st.columns(2)
+            with summary_col1:
+                st.write("**Candidate Name:**", best_candidate["Candidate Name"])
+                st.write("**Recommended Job:**", best_candidate["Recommended Job"])
+                st.write("**Evaluation:**", best_candidate["Evaluation"])
+            with summary_col2:
+                st.write("**Match Score:**", str(best_candidate["Match Percentage"]) + "%")
+                st.write("**Email:**", best_candidate["Email"])
+                st.write("**Phone:**", best_candidate["Phone"])
 
-        with summary_col1:
-            st.write("**Candidate Name:**", best_candidate["Candidate Name"])
-            st.write("**Recommended Job:**", best_candidate["Recommended Job"])
-            st.write("**Evaluation:**", best_candidate["Evaluation"])
-
-        with summary_col2:
-            st.write("**Match Score:**", str(best_candidate["Match Percentage"]) + "%")
-            st.write("**Email:**", best_candidate["Email"])
-            st.write("**Phone:**", best_candidate["Phone"])
-
-        st.info("Want to view all ranked candidates?")
-
-        if st.button("📊 Open Full Resume Ranking"):
-            st.session_state.page = "Resume Ranking"
-            st.rerun()
+            st.info("Want to view all ranked candidates?")
+            if st.button("📊 Open Full Resume Ranking"):
+                st.session_state.page = "Resume Ranking"
+                st.rerun()
 
     elif page == "Resume Ranking":
         st.subheader("Overall Resume Ranking")
@@ -727,7 +728,6 @@ else:
         c3.metric("Model", "SBERT + MLP")
 
         st.info("Upload one or more resume PDF files from the sidebar to start screening.")
-
 
     else:
         st.info("Upload resumes from the sidebar to view this page.")
